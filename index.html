@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lantern Pulley</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Lantern Pulley</h1>
+    <p>Choose supporting strands and load mass. Ideal mechanical advantage and effort force update live.</p>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>Setup</h2>
+      <label for="strands">Supporting strands</label>
+      <div class="value"><span>Strands</span><span id="strandsVal">2</span></div>
+      <input type="range" id="strands" min="1" max="6" value="2" step="1">
+
+      <label for="mass">Load mass (kg)</label>
+      <div class="value"><span>Mass</span><span id="massVal">10</span></div>
+      <input type="range" id="mass" min="1" max="50" value="10" step="1">
+
+      <label for="g">Gravity (m/s²)</label>
+      <div class="value"><span>g</span><span id="gVal">9.8</span></div>
+      <input type="range" id="g" min="1.6" max="24.8" value="9.8" step="0.1">
+
+      <div class="controls">
+        <button id="lift">Lift</button>
+        <button id="reset" class="secondary">Reset position</button>
+      </div>
+    </section>
+
+    <section class="panel stage">
+      <h2>Bench</h2>
+      <canvas id="bench" width="720" height="420"></canvas>
+      <div class="controls">
+        <button id="save" class="secondary">Save trial</button>
+        <button id="clear" class="secondary">Clear log</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Readings</h2>
+      <div class="metric"><span>Load weight</span><strong id="weight">98.0 N</strong></div>
+      <div class="metric"><span>Ideal MA</span><strong id="ma">2</strong></div>
+      <div class="metric"><span>Ideal effort</span><strong id="effort">49.0 N</strong></div>
+      <div class="metric"><span>Rope pull for 1 m rise</span><strong id="rope">2.0 m</strong></div>
+      <div class="metric"><span>Status</span><strong id="status">Ready</strong></div>
+      <p class="note">Ideal case: frictionless, massless ropes and pulleys. Real systems need extra effort.</p>
+      <h2 style="margin-top:20px">Trial log</h2>
+      <div class="log" id="log"></div>
+    </section>
+  </main>
+
+  <script>
+    const strandsEl = document.getElementById("strands");
+    const massEl = document.getElementById("mass");
+    const gEl = document.getElementById("g");
+    const strandsVal = document.getElementById("strandsVal");
+    const massVal = document.getElementById("massVal");
+    const gVal = document.getElementById("gVal");
+    const weightEl = document.getElementById("weight");
+    const maEl = document.getElementById("ma");
+    const effortEl = document.getElementById("effort");
+    const ropeEl = document.getElementById("rope");
+    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+    const canvas = document.getElementById("bench");
+    const ctx = canvas.getContext("2d");
+
+    let liftProgress = 0;
+    let animating = false;
+    let animId = null;
+
+    function read() {
+      const strands = parseInt(strandsEl.value, 10);
+      const mass = parseFloat(massEl.value);
+      const g = parseFloat(gEl.value);
+      const weight = mass * g;
+      const ma = strands;
+      const effort = weight / ma;
+      const ropePerMeter = ma;
+      return { strands, mass, g, weight, ma, effort, ropePerMeter };
+    }
+
+    function updateReadings() {
+      const r = read();
+      strandsVal.textContent = r.strands;
+      massVal.textContent = r.mass.toFixed(0);
+      gVal.textContent = r.g.toFixed(1);
+      weightEl.textContent = r.weight.toFixed(1) + " N";
+      maEl.textContent = r.ma;
+      effortEl.textContent = r.effort.toFixed(1) + " N";
+      ropeEl.textContent = r.ropePerMeter.toFixed(1) + " m";
+      draw(r);
+    }
+
+    function draw(r) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#c5ced8";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const top = 50;
+      const left = 120;
+      const right = w - 160;
+      const loadY = 280 - liftProgress * 160;
+
+      ctx.fillStyle = "#1c2331";
+      ctx.fillRect(left - 30, top - 18, 80, 18);
+
+      ctx.strokeStyle = "#1f6feb";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(left + 10, top);
+      for (let i = 0; i < r.strands; i++) {
+        const x = left + 20 + i * 18;
+        ctx.lineTo(x, loadY - 30);
+        if (i < r.strands - 1) ctx.lineTo(x + 18, top);
+      }
+      ctx.lineTo(right, top + 40);
+      ctx.stroke();
+
+      ctx.fillStyle = "#1c2331";
+      for (let i = 0; i < r.strands; i++) {
+        const x = left + 20 + i * 18;
+        ctx.beginPath();
+        ctx.arc(x, top, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#5c677a";
+      ctx.fillRect(left + 10, loadY - 30, r.strands * 18, 12);
+      ctx.fillStyle = "#0d7a4f";
+      ctx.fillRect(left + 14, loadY - 18, Math.max(40, r.strands * 14), 48);
+      ctx.fillStyle = "white";
+      ctx.font = "14px system-ui";
+      ctx.fillText(r.mass + " kg", left + 22, loadY + 12);
+
+      ctx.fillStyle = "#b45309";
+      ctx.beginPath();
+      ctx.moveTo(right - 10, top + 30);
+      ctx.lineTo(right + 30, top + 55);
+      ctx.lineTo(right - 10, top + 80);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1c2331";
+      ctx.font = "13px system-ui";
+      ctx.fillText(r.effort.toFixed(1) + " N", right - 20, top + 100);
+    }
+
+    function startLift() {
+      if (animating) return;
+      animating = true;
+      statusEl.textContent = "Lifting";
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / 1600);
+        liftProgress = t;
+        updateReadings();
+        if (t < 1) {
+          animId = requestAnimationFrame(step);
+        } else {
+          animating = false;
+          statusEl.textContent = "Raised";
+        }
+      }
+      animId = requestAnimationFrame(step);
+    }
+
+    function resetPos() {
+      if (animId) cancelAnimationFrame(animId);
+      animating = false;
+      liftProgress = 0;
+      statusEl.textContent = "Ready";
+      updateReadings();
+    }
+
+    function loadLog() {
+      try {
+        return JSON.parse(localStorage.getItem("lantern-pulley-log") || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function renderLog() {
+      const items = loadLog();
+      logEl.innerHTML = "";
+      items.slice().reverse().forEach((item) => {
+        const div = document.createElement("div");
+        div.textContent = item.strands + " strands · " + item.mass + " kg · effort " + item.effort + " N";
+        logEl.appendChild(div);
+      });
+    }
+
+    function saveTrial() {
+      const r = read();
+      const items = loadLog();
+      items.push({
+        strands: r.strands,
+        mass: r.mass,
+        effort: r.effort.toFixed(1),
+        at: new Date().toISOString()
+      });
+      localStorage.setItem("lantern-pulley-log", JSON.stringify(items.slice(-20)));
+      renderLog();
+    }
+
+    function clearLog() {
+      localStorage.removeItem("lantern-pulley-log");
+      renderLog();
+    }
+
+    function loadSettings() {
+      try {
+        const s = JSON.parse(localStorage.getItem("lantern-pulley-settings") || "{}");
+        if (s.strands) strandsEl.value = s.strands;
+        if (s.mass) massEl.value = s.mass;
+        if (s.g) gEl.value = s.g;
+      } catch {}
+    }
+
+    function saveSettings() {
+      const r = read();
+      localStorage.setItem("lantern-pulley-settings", JSON.stringify({
+        strands: r.strands,
+        mass: r.mass,
+        g: r.g
+      }));
+    }
+
+    strandsEl.addEventListener("input", () => { saveSettings(); updateReadings(); });
+    massEl.addEventListener("input", () => { saveSettings(); updateReadings(); });
+    gEl.addEventListener("input", () => { saveSettings(); updateReadings(); });
+    document.getElementById("lift").addEventListener("click", startLift);
+    document.getElementById("reset").addEventListener("click", resetPos);
+    document.getElementById("save").addEventListener("click", saveTrial);
+    document.getElementById("clear").addEventListener("click", clearLog);
+
+    loadSettings();
+    renderLog();
+    updateReadings();
+  </script>
+</body>
+</html>
